@@ -7,8 +7,29 @@ type InputMode = "keyboard" | "controller";
 export default function App() {
   const [roverIP, setRoverIP] = createSignal("localhost");
   const [isConnected, setIsConnected] = createSignal(false);
-  const videoSrc = () => "http://" + roverIP() + ":8080/stream";
+  const [streamAvailable, setStreamAvailable] = createSignal(false);
+  const videoSrc = () => `http://${roverIP()}:8080/stream`;
   const [inputMode, setInputMode] = createSignal<InputMode>("controller");
+
+  async function checkStream() {
+    if (isConnected()) {
+      try {
+        const response = await fetch(`http://${roverIP()}:8080/stream`, {
+          method: 'HEAD',
+          mode: 'no-cors', 
+        });
+        setStreamAvailable(true);
+      } catch (error) {
+        setStreamAvailable(false);
+        console.error("Stream not available:", error);
+      }
+    }
+  }
+  
+  function handleImageError() {
+    setStreamAvailable(false);
+    console.error("Failed to load stream");
+  }
 
   async function changeInputMethod(method: InputMode) {
     setInputMode(method);
@@ -30,9 +51,11 @@ export default function App() {
       const response = await invoke("update_rover_ip", { ip: roverIP() });
       console.log(response);
       setIsConnected(true);
+      checkStream();
     } catch (error) {
       console.error("Failed to connect to rover:", error);
       setIsConnected(false);
+      setStreamAvailable(false);
     }
   }
 
@@ -92,14 +115,26 @@ export default function App() {
           </h1>
           <div class="relative flex h-80 w-full items-center justify-center rounded-md bg-black">
             <Show
-              when={videoSrc()}
-              fallback={<p class="text-gray-400">Waiting for video feed...</p>}
+              when={isConnected() && videoSrc()}
+              fallback={
+                <div class="text-center text-gray-400">
+                  <p>{isConnected() ? "Waiting for video feed..." : "Connect to see video feed"}</p>
+                  {isConnected() && (
+                    <button 
+                      onClick={checkStream}
+                      class="mt-2 px-4 py-1 text-sm bg-blue-600 rounded-md hover:bg-blue-700"
+                    >
+                      Retry Connection
+                    </button>
+                  )}
+                </div>
+              }
             >
-              <video
+              <img
                 src={videoSrc()}
-                class="h-full w-full rounded-md object-cover"
-                autoplay
-                muted
+                class="h-full w-full rounded-md object-contain"
+                alt="Rover camera feed"
+                onError={handleImageError}
               />
             </Show>
           </div>
